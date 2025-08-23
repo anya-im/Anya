@@ -2,21 +2,18 @@ import argparse
 import json
 import socket
 import logging
-from .converter import Converter
-
-formatter = '%(asctime)s [%(name)s] %(levelname)s :  %(message)s'
-logging.basicConfig(level=logging.INFO, format=formatter,)
+from .converter import AnyaConverter
 
 
 class AnyaServer:
-    def __init__(self, model: str, dic_db: str, port: int = 30055, buffer: int = 1024):
+    def __init__(self, model_path: str, port: int = 30055, buffer: int = 1024):
         self._logger = logging.getLogger('AnyaServer')
         self._s_addr = ("0.0.0.0", port)
-        self._converter = Converter(model, dic_db)
+        self._converter = AnyaConverter(model_path)
         self._buffer = buffer
         self._logger.info("Anya-Sever START! (port=%d)" % port)
 
-    def run(self) -> None:
+    def __call__(self) -> None:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.bind(self._s_addr)
             s.listen()
@@ -43,16 +40,11 @@ class AnyaServer:
         return ret_msg
 
 
-def main():
+def run():
     arg_parser = argparse.ArgumentParser()
-    arg_parser.add_argument('-m', '--model', help='model path', default='anya.mdl')
-    arg_parser.add_argument('-d', '--dic', help='dictionary path', default='anya-dic.db')
+    arg_parser.add_argument('-m', '--model', help='model path', default='AnyaLM')
     arg_parser.add_argument('-p', '--port', help='server port number', default=30055)
     args = arg_parser.parse_args()
 
-    gateway = AnyaServer(args.model, args.dic, args.port)
-    gateway.run()
-
-
-if __name__ == "__main__":
-    main()
+    server = AnyaServer(args.model, args.port)
+    server()
