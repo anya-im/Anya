@@ -1,3 +1,6 @@
 torch
 numpy
+protobuf
 marisa_trie
+transformers
+fasttext

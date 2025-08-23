@@ -1,84 +1,71 @@
+import os
 import torch
-import torch.nn as nn
-import numpy as np
-from .model import AnyaAE
-from .dictionary import DictionaryConverter as Dictionary
+import fasttext
+from .model import AnyaLM
+from .dictionary import AnyaDictionary
 
 
-class Converter:
-    def __init__(self, dnn_model, db_path):
-        self._dict = Dictionary(db_path)
-        self._model = AnyaAE(self._dict.input_vec_size)
-        self._model.load_state_dict(torch.load(dnn_model))
-        self._criterion = nn.MSELoss(reduction='sum')
+class AnyaConverter:
+    def __init__(self, model_path: str, device="cpu"):
+        model = AnyaLM.from_pretrained(model_path)
+        self._model = model.to(device)
+        dict_file_path = os.path.join(model_path, "anya-ft.bin")
+        self._ft_model = fasttext.load_model(dict_file_path)
+        self._dict = AnyaDictionary(model_path)
+        self._device = device
 
-    def convert(self, text):
-        fixed = []
+        self._bos = "__BOS"
+        self._first_embed = self.predict([self._bos])
+
+    def embed(self, words: list):
+        wt = []
+        for word in words:
+            wt.append(self._ft_model[word].tolist())
+        return torch.tensor(wt).unsqueeze(0).to(self._device)
+
+    def predict(self, words: list):
+        wt = self.embed(words)
+        y = self._model(inputs_embeds=wt)
+        return y.logits
+
+    def convert(self, text, top_k=5):
         word_tree = self._dict.build_word_tree(text)
 
-        for crt_idx, ym_ary in enumerate(word_tree):
-            min_words = {"words": [], "cost": 0.}
+        candidates = []
+        for ym in word_tree[0]:
+            next_idx = len(ym)
+            for word in self._dict.gets(ym):
+                words = [self._bos, word]
+                embed = self.embed(word)
+                loss = self._model.loss_func(self._first_embed, embed)
+                candidates.append((loss.item(), words, next_idx))
 
-            for ym in ym_ary:
-                pre_idx = crt_idx - len(ym)
-                if pre_idx >= 0:
-                    for pre_ym in word_tree[pre_idx]:
-                        if pre_idx - len(pre_ym) < 0:
-                            for pre_word in self._dict.gets(pre_ym):
-                                words = [pre_word.decode()]
-                                in_vec = self._get_in_vec(words)
-                                pre_word_vec = self._model(in_vec)[0]
-                                predict_word_vec = self._model(in_vec)[1]
-                                vec = torch.from_numpy(self._dict.get(pre_word.decode()))
-                                pre_score = self._criterion(pre_word_vec, vec)
-                                pre_score = pre_score.item()
+        fixed = []
+        while True:
+            cand_tmp = []
+            for pre in candidates:
+                if pre[2] >= len(text):
+                    continue
 
-                                for next_word in self._dict.gets(ym):
-                                    vec = torch.from_numpy(self._dict.get(next_word.decode()))
-                                    score = self._criterion(predict_word_vec, vec)
-                                    score = pre_score + (score.item() * self._dict.cost(next_word))
-
-                                    copied = words.copy()
-                                    copied.append(next_word.decode())
-
-                                    if min_words["cost"] == 0. or score < min_words["cost"]:
-                                        min_words["words"] = copied
-                                        min_words["cost"] = score
-                                        #self._debug_print(copied, score)
-
+                pred = self.predict(pre[1])
+                for ym in word_tree[pre[2]]:
+                    next_idx = pre[2] + len(ym)
+                    for word in self._dict.gets(ym):
+                        words = pre[1] + [word]
+                        embed = self.embed([word])
+                        loss = self._model.loss_func(pred, embed)
+                        if next_idx < len(text):
+                            cand_tmp.append((loss.item(), words, next_idx))
                         else:
-                            words = fixed[pre_idx]["words"].copy()
-                            in_vec = self._get_in_vec(words)
-                            predict_word_vec = self._model(in_vec)[-1:]
+                            fixed.append((loss.item(), words, next_idx))
 
-                            for next_word in self._dict.gets(ym):
-                                vec = torch.from_numpy(self._dict.get(next_word.decode()))
-                                score = self._criterion(predict_word_vec, vec)
-                                score = (score.item() * self._dict.cost(next_word)) + fixed[pre_idx]["cost"]
+            if len(cand_tmp) > 0:
+                candidates = sorted(cand_tmp)[:top_k]
+            else:
+                break
 
-                                copied = words.copy()
-                                copied.append(next_word.decode())
+        fixed_words = ""
+        for word in sorted(fixed)[0][1][1:]:
+            fixed_words += word
 
-                                if min_words["cost"] == 0. or score < min_words["cost"]:
-                                    min_words["words"] = copied
-                                    min_words["cost"] = score
-                                    #self._debug_print(copied, score)
-
-            fixed.append(min_words)
-
-        return "".join(self._connect_words(fixed[len(fixed) - 1]["words"]))
-
-    def _get_in_vec(self, words):
-        in_vec = self._dict.get(self._dict.wid_bos)
-        for wid in words:
-            in_vec = np.vstack((in_vec, self._dict.get(wid)))
-        return torch.from_numpy(in_vec)
-
-    def _connect_words(self, words):
-        disp_words = []
-        for i, wid in enumerate(words):
-            disp_words.append(self._dict.wid2name(wid))
-        return disp_words
-
-    def _debug_print(self, words, cost):
-        print(" ", self._connect_words(words), cost)
+        return fixed_words
