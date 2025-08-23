@@ -2,7 +2,7 @@
 LLMかな漢字変換『ANYA』  
 
 ## モデル、及び辞書ファイルのダウンロード
-下記の場所からモデルファイル及び辞書ファイルをダウンロードしてください  
+下記の場所からモデルファイル及び辞書ファイルをダウンロードしてください
 https://www.dropbox.com/sh/i6y5wqhdccb4kur/AAA-a733IiDASpQe9mQk4vUYa?dl=0
 
 * model.safetensors
@@ -10,6 +10,7 @@ https://www.dropbox.com/sh/i6y5wqhdccb4kur/AAA-a733IiDASpQe9mQk4vUYa?dl=0
 * anya_dict.pb
 * anya-ft.bin
 
+ダウンロードしたモデルファイルは AnyaLM 下に配置してください  
 （ファイル数ちょっと多いので後でなんとかします。。。）  
 
 ## Install
@@ -18,8 +19,15 @@ python setup.py install
 ```
 
 ## Run
+#### サーバー側の起動
 ```shell
 anya -m AnyaLM
+```
+`-m` オプションは、モデル配置パスを指します  
+
+#### お試しクライアントの起動
+```shell
+python client.py
 ```
 
 ### from docker
