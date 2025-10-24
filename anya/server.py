@@ -2,6 +2,7 @@ import argparse
 import json
 import socket
 import logging
+from .model import AnyaLM
 from .converter import AnyaConverter
 
 
@@ -9,7 +10,8 @@ class AnyaServer:
     def __init__(self, model_path: str, port: int = 30055, buffer: int = 1024):
         self._logger = logging.getLogger('AnyaServer')
         self._s_addr = ("0.0.0.0", port)
-        self._converter = AnyaConverter(model_path)
+        model = AnyaLM.from_pretrained(model_path)
+        self._converter = AnyaConverter(model)
         self._buffer = buffer
         self._logger.info("Anya-Sever START! (port=%d)" % port)
 

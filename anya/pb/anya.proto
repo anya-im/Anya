@@ -3,6 +3,7 @@ syntax = "proto3";
 message AnyaWord {
   string surface = 1;
   string read = 2;
+  int32 pos = 3;
 }
 
 message AnyaWords {
